@@ -21,41 +21,31 @@
 """
 import os
 import re
-import shutil
 import tempfile
 
 from qgis.PyQt import QtCore, QtWidgets, uic
 from qgis.core import (
+    QgsApplication,
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
     QgsDataProvider,
     QgsMessageLog,
     QgsProject,
     QgsRasterLayer,
-    QgsVectorFileWriter,
     QgsVectorLayer,
 )
 
 from .ModeleListeCouches import ModeleListeCouches
+from .QPackage_task import ExportTask
 
 FORM_CLASS, _ = uic.loadUiType(os.path.join(
     os.path.dirname(__file__), 'QPackage_dialog_base.ui'))
 
 LOG_TAG = 'QPackage'
-RASTER_SIDECARS = ('.tfw', '.wld', '.aux.xml', '.ovr', '.msk', '.prj', '.qml')
 
 
 def _tr(text):
     return QtCore.QCoreApplication.translate('QPackage', text)
-
-
-def _writer_enum(name):
-    """Return QgsVectorFileWriter enum member, whatever the QGIS version."""
-    for scope in ('WriterError', 'ActionOnExistingFile'):
-        holder = getattr(QgsVectorFileWriter, scope, None)
-        if holder is not None and hasattr(holder, name):
-            return getattr(holder, name)
-    return getattr(QgsVectorFileWriter, name)
 
 
 def _safe_name(name):
@@ -81,6 +71,7 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
     def __init__(self, iface, parent=None):
         super().__init__(parent)
         self.iface = iface
+        self._task = None
         self.setupUi(self)
         self.label_3.hide()  # obsolete '(.qgs)' label, replaced by the format list
 
@@ -100,6 +91,12 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
         row.addStretch(1)
         index = self.verticalLayout.indexOf(self.horizontalLayout_2) + 1
         self.verticalLayout.insertLayout(index, row)
+
+        # Cancel button, enabled while an export is running
+        self._annuler = QtWidgets.QPushButton(_tr('Cancel export'))
+        self._annuler.setEnabled(False)
+        self._annuler.clicked.connect(self._cancel_export)
+        self.verticalLayout.addWidget(self._annuler)
 
     # Choose the destination directory
     def chercherRepertoire(self):
@@ -143,54 +140,6 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
                 return crs
         return None
 
-    # ------------------------------------------------------------------
-    def _export_vector(self, layer, folder, base_name, fmt, dst_crs,
-                       gpkg_path, first_in_gpkg):
-        """Export one vector layer. Returns (new_source, error_message)."""
-        options = QgsVectorFileWriter.SaveVectorOptions()
-        options.fileEncoding = 'UTF-8'
-        if dst_crs is not None and dst_crs != layer.crs():
-            options.ct = QgsCoordinateTransform(
-                layer.crs(), dst_crs, QgsProject.instance())
-
-        if fmt == 'gpkg':
-            options.driverName = 'GPKG'
-            options.layerName = base_name
-            options.actionOnExistingFile = _writer_enum(
-                'CreateOrOverwriteFile' if first_in_gpkg
-                else 'CreateOrOverwriteLayer')
-            target = gpkg_path
-        else:
-            options.driverName = 'ESRI Shapefile'
-            target = os.path.join(folder, base_name + '.shp')
-
-        result = QgsVectorFileWriter.writeAsVectorFormatV3(
-            layer, target, QgsProject.instance().transformContext(), options)
-        if result[0] != _writer_enum('NoError'):
-            return None, result[1]
-
-        if fmt == 'gpkg':
-            return '{}|layername={}'.format(gpkg_path, base_name), None
-        return target, None
-
-    def _copy_raster(self, layer, folder, base_name):
-        """Copy a file-based raster. Returns (new_source, error_message)."""
-        source = layer.source().split('|')[0]
-        if not os.path.isfile(source):
-            return None, _tr('not a local file, left unchanged')
-        stem, ext = os.path.splitext(os.path.basename(source))
-        target = os.path.join(folder, base_name + ext)
-        shutil.copy2(source, target)
-        src_dir = os.path.dirname(source)
-        for side in RASTER_SIDECARS:
-            side_src = os.path.join(src_dir, stem + side)
-            if os.path.isfile(side_src):
-                shutil.copy2(side_src, os.path.join(folder, base_name + side))
-            side_src = os.path.join(src_dir, stem + ext + side)
-            if os.path.isfile(side_src):
-                shutil.copy2(side_src, os.path.join(folder, base_name + ext + side))
-        return target, None
-
     def _snapshot_project(self):
         """Write the current project (with unsaved changes) to a temporary
         file and return its path. The open project keeps its file name."""
@@ -208,8 +157,30 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
             project.setDirty(was_dirty)
         return tmp_path
 
+    def _set_running(self, running):
+        for widget in (self._charger, self._copy, self._tableau, self._repertoire,
+                       self._repertoire_boutton, self._projectname,
+                       self._listeprojections, self._format_donnees,
+                       self._format_projet):
+            widget.setEnabled(not running)
+        self._annuler.setEnabled(running)
+
+    def _on_progress(self, value):
+        self._progression.setValue(int(value))
+
+    def _cancel_export(self):
+        if self._task is not None:
+            self._task.cancel()
+
+    def reject(self):
+        # Closing the dialog during an export cancels it
+        self._cancel_export()
+        super().reject()
+
     # ------------------------------------------------------------------
     def copierCouches(self):
+        if self._task is not None:
+            return
         folder = self._repertoire.text().strip()
         if not folder:
             QtWidgets.QMessageBox.critical(
@@ -234,6 +205,7 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
         project_path = os.path.join(folder, project_name + '.' + proj_ext)
         gpkg_path = os.path.join(folder, project_name + '.gpkg')
 
+        # Copy of the project, rewritten at the end of the export
         snapshot = self._snapshot_project()
         if snapshot is None:
             QtWidgets.QMessageBox.critical(
@@ -252,62 +224,98 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
                 self, _tr('QPackage'), _tr('Unable to read the current project'))
             return
 
-        self._progression.setValue(0)
-        step = 100.0 / len(selected)
-        done = 0
-        errors = []
-        used_names = set()
-        first_in_gpkg = True
-
+        # Build the jobs in the main thread; vector layers are cloned so that
+        # the worker thread never touches the layers of the open project.
+        jobs, errors, used_names = [], [], set()
         for layer_id in selected:
             src_layer = QgsProject.instance().mapLayer(layer_id)
-            new_layer = new_project.mapLayer(layer_id)
             if src_layer is None:
                 continue
             label = src_layer.name()
-            if new_layer is None:
+            if new_project.mapLayer(layer_id) is None:
                 errors.append('{}: {}'.format(
                     label, _tr('layer not stored in the project (temporary layer?)')))
                 continue
-            base = _unique(_safe_name(label), used_names)
-
+            job = {'id': layer_id, 'label': label,
+                   'base': _unique(_safe_name(label), used_names)}
             if isinstance(src_layer, QgsVectorLayer):
-                new_source, err = self._export_vector(
-                    src_layer, folder, base, fmt, dst_crs, gpkg_path, first_in_gpkg)
-                if err is None:
-                    first_in_gpkg = False
-                    new_layer.setDataSource(
-                        new_source, label, 'ogr', QgsDataProvider.ProviderOptions())
-                    if dst_crs is not None:
-                        new_layer.setCrs(dst_crs)
+                job['kind'] = 'vector'
+                job['layer'] = src_layer.clone()
+                job['ct'] = None
+                if dst_crs is not None and dst_crs != src_layer.crs():
+                    job['ct'] = QgsCoordinateTransform(
+                        src_layer.crs(), dst_crs, QgsProject.instance())
             elif isinstance(src_layer, QgsRasterLayer):
-                new_source, err = self._copy_raster(src_layer, folder, base)
-                if err is None:
-                    new_layer.setDataSource(
-                        new_source, label, src_layer.providerType(),
-                        QgsDataProvider.ProviderOptions())
+                job['kind'] = 'raster'
+                job['source'] = src_layer.source()
+                job['provider'] = src_layer.providerType()
             else:
-                err = _tr('unsupported layer type')
+                errors.append('{}: {}'.format(label, _tr('unsupported layer type')))
+                continue
+            jobs.append(job)
 
+        if not jobs:
+            QtWidgets.QMessageBox.warning(
+                self, _tr('QPackage'),
+                _tr('Problems:') + '\n' + '\n'.join(errors))
+            return
+
+        task = ExportTask(
+            _tr('QPackage: export'), jobs, folder, fmt, gpkg_path,
+            QgsProject.instance().transformContext(), self._export_finished)
+        task.context = {
+            'new_project': new_project, 'project_path': project_path,
+            'folder': folder, 'dst_crs': dst_crs, 'errors': errors}
+        task.progressChanged.connect(self._on_progress)
+        self._task = task
+        self._progression.setValue(0)
+        self._set_running(True)
+        QgsApplication.taskManager().addTask(task)
+
+    def _export_finished(self, task):
+        """Called in the main thread when the background export has ended."""
+        self._task = None
+        self._set_running(False)
+        ctx = task.context
+        new_project = ctx['new_project']
+        errors = list(ctx['errors'])
+
+        if task.cancelled:
+            self._progression.setValue(0)
+            QtWidgets.QMessageBox.warning(
+                self, _tr('QPackage'),
+                _tr('Export cancelled. Files already written were left in:')
+                + '\n' + ctx['folder'])
+            return
+
+        for job in task.jobs:
+            new_source, provider, err = task.results.get(
+                job['id'], (None, None, _tr('export failed')))
             if err is not None:
-                errors.append('{}: {}'.format(label, err))
-                _log('{}: {}'.format(label, err))
-            done += 1
-            self._progression.setValue(int(done * step))
-            QtWidgets.QApplication.processEvents()
+                errors.append('{}: {}'.format(job['label'], err))
+                _log('{}: {}'.format(job['label'], err))
+                continue
+            new_layer = new_project.mapLayer(job['id'])
+            if new_layer is None:
+                continue
+            new_layer.setDataSource(
+                new_source, job['label'], provider,
+                QgsDataProvider.ProviderOptions())
+            if job['kind'] == 'vector' and ctx['dst_crs'] is not None:
+                new_layer.setCrs(ctx['dst_crs'])
 
-        if dst_crs is not None:
-            new_project.setCrs(dst_crs)
+        if ctx['dst_crs'] is not None:
+            new_project.setCrs(ctx['dst_crs'])
 
         # Paths are stored relative to the project file (QGIS default)
-        if not new_project.write(project_path):
+        if not new_project.write(ctx['project_path']):
             QtWidgets.QMessageBox.critical(
                 self, _tr('QPackage'),
-                _tr('Unable to write the project:') + '\n' + project_path)
+                _tr('Unable to write the project:') + '\n' + ctx['project_path'])
             return
 
         self._progression.setValue(100)
-        message = _tr('Project and data saved in:') + '\n' + folder
+        message = _tr('Project and data saved in:') + '\n' + ctx['folder']
         if errors:
             message += '\n\n' + _tr('Problems:') + '\n' + '\n'.join(errors)
             QtWidgets.QMessageBox.warning(self, _tr('QPackage'), message)

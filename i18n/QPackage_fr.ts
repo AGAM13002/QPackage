@@ -75,6 +75,22 @@
         <source>Problems:</source>
         <translation>Problèmes :</translation>
     </message>
+    <message>
+        <source>Cancel export</source>
+        <translation>Annuler l'export</translation>
+    </message>
+    <message>
+        <source>QPackage: export</source>
+        <translation>QPackage : export</translation>
+    </message>
+    <message>
+        <source>export failed</source>
+        <translation>échec de l'export</translation>
+    </message>
+    <message>
+        <source>Export cancelled. Files already written were left in:</source>
+        <translation>Export annulé. Les fichiers déjà écrits ont été laissés dans :</translation>
+    </message>
 </context>
 <context>
     <name>ModeleListeCouches</name>
