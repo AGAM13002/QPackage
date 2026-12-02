@@ -7,6 +7,7 @@
                              -------------------
         begin                : 2017-10-04
         copyright            : (C) 2017 by CREASIG
+                               (C) 2026 by AGAM
         email                : gsherman@geoapt.com
         git sha              : $Format:%H$
  ***************************************************************************/
