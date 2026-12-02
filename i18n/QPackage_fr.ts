@@ -150,14 +150,6 @@
         <source>Type</source>
         <translation>Type</translation>
     </message>
-    <message>
-        <source>Features</source>
-        <translation>Entités</translation>
-    </message>
-    <message>
-        <source>Status</source>
-        <translation>État</translation>
-    </message>
 </context>
 <context>
     <name>QPackageDialogBase</name>

@@ -26,7 +26,7 @@ The ZIP must contain a single `QPackage` folder at its root.
 
 1. Open the project you want to package.
 2. Click the **QPackage** icon (or *Plugins > QPackage*).
-3. Click **Load layers of the current project**. The table shows each layer's type, number of features and status. Valid vector and raster layers are checked by default; use **Select all** / **Select none** or the check boxes. Invalid or unsupported layers are shown greyed out with their status and cannot be selected.
+3. Click **Load layers of the current project**. The table shows each layer's type (the data is not read, so the list appears immediately). Valid vector and raster layers are checked by default; use **Select all** / **Select none** or the check boxes. Invalid or unsupported layers are greyed out, with the reason in a tooltip, and cannot be selected.
 4. Choose the **destination folder** (type it, browse, or drag a folder onto the field). The last folder used is remembered.
 5. Enter the **project name** (the default is the name of the open project).
 6. Optional: choose a **CRS** from the list. Vector layers are reprojected on export. With *- Select CRS -*, each layer keeps its own CRS.

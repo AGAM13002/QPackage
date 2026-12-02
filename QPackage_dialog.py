@@ -70,8 +70,36 @@ def _log(message):
     QgsMessageLog.logMessage(message, LOG_TAG)
 
 
+def _read_project(project, path):
+    """Read a project file with flags that speed it up (layouts are useless
+    here and layer metadata can be trusted). If the flags are not available
+    in this QGIS version, fall back to a plain read."""
+    try:
+        holder = getattr(QgsProject, 'ReadFlag', None)
+        value = 0
+        for name in ('FlagTrustLayerMetadata', 'FlagDontLoadLayouts'):
+            flag = getattr(holder, name, None)
+            if flag is None:
+                flag = getattr(QgsProject, name, None)
+            if flag is not None:
+                value |= int(flag)
+        flags = QgsProject.ReadFlags(value) if value else None
+    except Exception:
+        flags = None
+    if flags is None:
+        return project.read(path)
+    try:
+        return project.read(path, flags)
+    except TypeError:
+        return project.read(path)
+
+
 def _describe_layer(layer):
-    """Return (type label, feature count or None, status text, selectable)."""
+    """Return (type label, reason it cannot be selected or '', selectable).
+
+    Only cheap properties are read: the data itself (feature count...) is
+    never touched, so the list appears immediately even with large layers.
+    """
     if isinstance(layer, QgsVectorLayer):
         try:
             geometry = QgsWkbTypes.geometryDisplayString(layer.geometryType())
@@ -84,13 +112,13 @@ def _describe_layer(layer):
             'Null': _tr('Table (no geometry)'),
         }.get(geometry, _tr('Vector'))
         if not layer.isValid():
-            return label, -1, _tr('invalid layer'), False
-        return label, layer.featureCount(), '', True
+            return label, _tr('invalid layer'), False
+        return label, '', True
     if isinstance(layer, QgsRasterLayer):
         if not layer.isValid():
-            return _tr('Raster'), None, _tr('invalid layer'), False
-        return _tr('Raster'), None, '', True
-    return (_tr('Other'), None, _tr('not supported'), False)
+            return _tr('Raster'), _tr('invalid layer'), False
+        return _tr('Raster'), '', True
+    return _tr('Other'), _tr('not supported'), False
 
 
 class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
@@ -186,13 +214,12 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
 
         items = []
         for layer_id, layer in QgsProject.instance().mapLayers().items():
-            layer_type, count, status, selectable = _describe_layer(layer)
+            layer_type, reason, selectable = _describe_layer(layer)
             items.append({
                 'id': layer_id,
                 'name': layer.name(),
                 'type': layer_type,
-                'count': count,
-                'status': status,
+                'reason': reason,
                 'selectable': selectable,
                 'checked': selectable,
             })
@@ -201,8 +228,7 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
         header.setStretchLastSection(False)
         resize = QtWidgets.QHeaderView.ResizeMode
         header.setSectionResizeMode(0, resize.Stretch)
-        for column in (1, 2, 3):
-            header.setSectionResizeMode(column, resize.ResizeToContents)
+        header.setSectionResizeMode(1, resize.ResizeToContents)
 
     def _selected_crs(self):
         """Destination CRS chosen by the user, or None to keep each layer's."""
@@ -290,7 +316,7 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
             return
         new_project = QgsProject()
         try:
-            ok = new_project.read(snapshot)
+            ok = _read_project(new_project, snapshot)
         finally:
             try:
                 os.remove(snapshot)
