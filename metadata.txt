@@ -18,9 +18,9 @@ changelog=2.0
 
 tags=package,export,project,geopackage,shapefile,qgz
 homepage=https://creasig.fr
-tracker=https://plugins.qgis.org/plugins/QPackage
+tracker=https://github.com/AGAM13002/QPackage/issues
 category=Plugins
-repository=https://plugins.qgis.org/plugins/QPackage
+repository=https://github.com/AGAM13002/QPackage
 icon=icon.png
 license=GPL-2.0-or-later
 experimental=False
