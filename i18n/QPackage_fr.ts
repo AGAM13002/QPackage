@@ -128,10 +128,6 @@
         <translation>Annuler l'export</translation>
     </message>
     <message>
-        <source>QPackage: export</source>
-        <translation>QPackage : export</translation>
-    </message>
-    <message>
         <source>export failed</source>
         <translation>échec de l'export</translation>
     </message>

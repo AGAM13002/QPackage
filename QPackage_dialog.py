@@ -25,7 +25,6 @@ import tempfile
 
 from qgis.PyQt import QtCore, QtGui, QtWidgets, uic
 from qgis.core import (
-    QgsApplication,
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
     QgsDataProvider,
@@ -38,7 +37,7 @@ from qgis.core import (
 from qgis.gui import QgsFileWidget
 
 from .ModeleListeCouches import ModeleListeCouches
-from .QPackage_task import ExportTask
+from .QPackage_export import Exporter
 
 FORM_CLASS, _ = uic.loadUiType(os.path.join(
     os.path.dirname(__file__), 'QPackage_dialog_base.ui'))
@@ -125,7 +124,7 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
     def __init__(self, iface, parent=None):
         super().__init__(parent)
         self.iface = iface
-        self._task = None
+        self._exporter = None
         self.setupUi(self)
         self.label_3.hide()  # obsolete '(.qgs)' label, replaced by the format list
 
@@ -268,11 +267,14 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
         self._annuler.setEnabled(running)
 
     def _on_progress(self, value):
+        """Called often during the export: update the bar and keep the window
+        responsive (the export runs in the main thread)."""
         self._progression.setValue(int(value))
+        QtWidgets.QApplication.processEvents()
 
     def _cancel_export(self):
-        if self._task is not None:
-            self._task.cancel()
+        if self._exporter is not None:
+            self._exporter.cancel()
 
     def reject(self):
         # Closing the dialog during an export cancels it
@@ -281,7 +283,7 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
 
     # ------------------------------------------------------------------
     def copierCouches(self):
-        if self._task is not None:
+        if self._exporter is not None:
             return
         folder = self._destination()
         if not folder:
@@ -327,8 +329,7 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
                 self, _tr('QPackage'), _tr('Unable to read the current project'))
             return
 
-        # Build the jobs in the main thread; vector layers are cloned so that
-        # the worker threads never touch the layers of the open project.
+        # Build the export jobs
         jobs, errors, used_names = [], [], set()
         for layer_id in selected:
             src_layer = QgsProject.instance().mapLayer(layer_id)
@@ -343,7 +344,7 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
                    'base': _unique(_safe_name(label), used_names)}
             if isinstance(src_layer, QgsVectorLayer):
                 job['kind'] = 'vector'
-                job['layer'] = src_layer.clone()
+                job['layer'] = src_layer
                 job['ct'] = None
                 if dst_crs is not None and dst_crs != src_layer.crs():
                     job['ct'] = QgsCoordinateTransform(
@@ -363,21 +364,25 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
                 _tr('Problems:') + '\n' + '\n'.join(errors))
             return
 
-        task = ExportTask(
-            _tr('QPackage: export'), jobs, folder, fmt, gpkg_path,
-            QgsProject.instance().transformContext(), self._export_finished)
-        task.context = {
+        exporter = Exporter(
+            jobs, folder, fmt, gpkg_path,
+            QgsProject.instance().transformContext(), self._on_progress)
+        exporter.context = {
             'new_project': new_project, 'project_path': project_path,
             'folder': folder, 'dst_crs': dst_crs, 'errors': errors}
-        task.progressChanged.connect(self._on_progress)
-        self._task = task
+        self._exporter = exporter
         self._progression.setValue(0)
         self._set_running(True)
-        QgsApplication.taskManager().addTask(task)
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+        try:
+            exporter.run()
+        finally:
+            QtWidgets.QApplication.restoreOverrideCursor()
+        self._export_finished(exporter)
 
     def _export_finished(self, task):
-        """Called in the main thread when the background export has ended."""
-        self._task = None
+        """Rewrite the project copy once the export has ended."""
+        self._exporter = None
         self._set_running(False)
         ctx = task.context
         new_project = ctx['new_project']
