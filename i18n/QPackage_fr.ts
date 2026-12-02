@@ -76,6 +76,54 @@
         <translation>Problèmes :</translation>
     </message>
     <message>
+        <source>Select all</source>
+        <translation>Tout cocher</translation>
+    </message>
+    <message>
+        <source>Select none</source>
+        <translation>Tout décocher</translation>
+    </message>
+    <message>
+        <source>Open folder</source>
+        <translation>Ouvrir le dossier</translation>
+    </message>
+    <message>
+        <source>Vector</source>
+        <translation>Vecteur</translation>
+    </message>
+    <message>
+        <source>Vector (point)</source>
+        <translation>Vecteur (point)</translation>
+    </message>
+    <message>
+        <source>Vector (line)</source>
+        <translation>Vecteur (ligne)</translation>
+    </message>
+    <message>
+        <source>Vector (polygon)</source>
+        <translation>Vecteur (polygone)</translation>
+    </message>
+    <message>
+        <source>Table (no geometry)</source>
+        <translation>Table (sans géométrie)</translation>
+    </message>
+    <message>
+        <source>Raster</source>
+        <translation>Raster</translation>
+    </message>
+    <message>
+        <source>Other</source>
+        <translation>Autre</translation>
+    </message>
+    <message>
+        <source>invalid layer</source>
+        <translation>couche invalide</translation>
+    </message>
+    <message>
+        <source>not supported</source>
+        <translation>non prise en charge</translation>
+    </message>
+    <message>
         <source>Cancel export</source>
         <translation>Annuler l'export</translation>
     </message>
@@ -97,6 +145,18 @@
     <message>
         <source>Layer name</source>
         <translation>Nom de la couche</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <source>Features</source>
+        <translation>Entités</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>État</translation>
     </message>
 </context>
 <context>

@@ -23,7 +23,7 @@ import os
 import re
 import tempfile
 
-from qgis.PyQt import QtCore, QtWidgets, uic
+from qgis.PyQt import QtCore, QtGui, QtWidgets, uic
 from qgis.core import (
     QgsApplication,
     QgsCoordinateReferenceSystem,
@@ -33,7 +33,9 @@ from qgis.core import (
     QgsProject,
     QgsRasterLayer,
     QgsVectorLayer,
+    QgsWkbTypes,
 )
+from qgis.gui import QgsFileWidget
 
 from .ModeleListeCouches import ModeleListeCouches
 from .QPackage_task import ExportTask
@@ -42,6 +44,7 @@ FORM_CLASS, _ = uic.loadUiType(os.path.join(
     os.path.dirname(__file__), 'QPackage_dialog_base.ui'))
 
 LOG_TAG = 'QPackage'
+SETTINGS_LAST_FOLDER = 'QPackage/lastFolder'
 
 
 def _tr(text):
@@ -67,6 +70,29 @@ def _log(message):
     QgsMessageLog.logMessage(message, LOG_TAG)
 
 
+def _describe_layer(layer):
+    """Return (type label, feature count or None, status text, selectable)."""
+    if isinstance(layer, QgsVectorLayer):
+        try:
+            geometry = QgsWkbTypes.geometryDisplayString(layer.geometryType())
+        except Exception:
+            geometry = ''
+        label = {
+            'Point': _tr('Vector (point)'),
+            'Line': _tr('Vector (line)'),
+            'Polygon': _tr('Vector (polygon)'),
+            'Null': _tr('Table (no geometry)'),
+        }.get(geometry, _tr('Vector'))
+        if not layer.isValid():
+            return label, -1, _tr('invalid layer'), False
+        return label, layer.featureCount(), '', True
+    if isinstance(layer, QgsRasterLayer):
+        if not layer.isValid():
+            return _tr('Raster'), None, _tr('invalid layer'), False
+        return _tr('Raster'), None, '', True
+    return (_tr('Other'), None, _tr('not supported'), False)
+
+
 class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
     def __init__(self, iface, parent=None):
         super().__init__(parent)
@@ -74,6 +100,37 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
         self._task = None
         self.setupUi(self)
         self.label_3.hide()  # obsolete '(.qgs)' label, replaced by the format list
+
+        # Destination folder: QGIS file widget (line edit, browse button,
+        # drag and drop) instead of a bare line edit
+        self._repertoire.hide()
+        self._repertoire_boutton.hide()
+        self._dossier = QgsFileWidget()
+        storage = getattr(QgsFileWidget, 'GetDirectory', None)
+        if storage is None:  # scoped enum (QGIS 4)
+            storage = QgsFileWidget.StorageMode.GetDirectory
+        self._dossier.setStorageMode(storage)
+        self._dossier.setDialogTitle(_tr('Select destination directory'))
+        self._dossier.setFilePath(
+            str(QtCore.QSettings().value(SETTINGS_LAST_FOLDER, '') or ''))
+        self.horizontalLayout.insertWidget(0, self._dossier, 1)
+
+        # Select all / none
+        self._tout = QtWidgets.QPushButton(_tr('Select all'))
+        self._rien = QtWidgets.QPushButton(_tr('Select none'))
+        self._tout.clicked.connect(lambda: self._set_all(True))
+        self._rien.clicked.connect(lambda: self._set_all(False))
+        bar = QtWidgets.QHBoxLayout()
+        bar.addWidget(self._tout)
+        bar.addWidget(self._rien)
+        bar.addStretch(1)
+        self.verticalLayout.insertLayout(
+            self.verticalLayout.indexOf(self.horizontalLayout_3) + 1, bar)
+
+        self._tableau.setSortingEnabled(False)
+        self._tableau.verticalHeader().hide()
+        self._tableau.setSelectionBehavior(
+            QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
 
         # Extra options: data format and project format
         self._format_donnees = QtWidgets.QComboBox()
@@ -98,12 +155,20 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
         self._annuler.clicked.connect(self._cancel_export)
         self.verticalLayout.addWidget(self._annuler)
 
-    # Choose the destination directory
+        self.resize(max(self.width(), 640), max(self.height(), 560))
+
     def chercherRepertoire(self):
-        folder = QtWidgets.QFileDialog.getExistingDirectory(
-            self, _tr('Select destination directory'), self._repertoire.text())
-        if folder:
-            self._repertoire.setText(folder)
+        """Kept because the .ui file connects the (hidden) legacy browse
+        button to this slot."""
+        self._dossier.openFileDialog()
+
+    def _destination(self):
+        return self._dossier.filePath().strip()
+
+    def _set_all(self, checked):
+        model = self._tableau.model()
+        if model is not None:
+            model.setAllChecked(checked)
 
     # Load layers of the current project
     def chargerCouches(self):
@@ -121,12 +186,23 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
 
         items = []
         for layer_id, layer in QgsProject.instance().mapLayers().items():
+            layer_type, count, status, selectable = _describe_layer(layer)
             items.append({
                 'id': layer_id,
                 'name': layer.name(),
-                'checked': isinstance(layer, (QgsVectorLayer, QgsRasterLayer)),
+                'type': layer_type,
+                'count': count,
+                'status': status,
+                'selectable': selectable,
+                'checked': selectable,
             })
         self._tableau.setModel(ModeleListeCouches(items))
+        header = self._tableau.horizontalHeader()
+        header.setStretchLastSection(False)
+        resize = QtWidgets.QHeaderView.ResizeMode
+        header.setSectionResizeMode(0, resize.Stretch)
+        for column in (1, 2, 3):
+            header.setSectionResizeMode(column, resize.ResizeToContents)
 
     def _selected_crs(self):
         """Destination CRS chosen by the user, or None to keep each layer's."""
@@ -158,10 +234,10 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
         return tmp_path
 
     def _set_running(self, running):
-        for widget in (self._charger, self._copy, self._tableau, self._repertoire,
-                       self._repertoire_boutton, self._projectname,
-                       self._listeprojections, self._format_donnees,
-                       self._format_projet):
+        for widget in (self._charger, self._copy, self._tableau, self._dossier,
+                       self._projectname, self._listeprojections,
+                       self._format_donnees, self._format_projet,
+                       self._tout, self._rien):
             widget.setEnabled(not running)
         self._annuler.setEnabled(running)
 
@@ -181,12 +257,13 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
     def copierCouches(self):
         if self._task is not None:
             return
-        folder = self._repertoire.text().strip()
+        folder = self._destination()
         if not folder:
             QtWidgets.QMessageBox.critical(
                 self, _tr('QPackage'), _tr('You must choose the destination directory'))
             return
         os.makedirs(folder, exist_ok=True)
+        QtCore.QSettings().setValue(SETTINGS_LAST_FOLDER, folder)
 
         model = self._tableau.model()
         selected = model.getSelectedIds() if model else []
@@ -225,7 +302,7 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
             return
 
         # Build the jobs in the main thread; vector layers are cloned so that
-        # the worker thread never touches the layers of the open project.
+        # the worker threads never touch the layers of the open project.
         jobs, errors, used_names = [], [], set()
         for layer_id in selected:
             src_layer = QgsProject.instance().mapLayer(layer_id)
@@ -315,9 +392,18 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
             return
 
         self._progression.setValue(100)
-        message = _tr('Project and data saved in:') + '\n' + ctx['folder']
+        self._show_result(ctx['folder'], errors)
+
+    def _show_result(self, folder, errors):
+        message = _tr('Project and data saved in:') + '\n' + folder
+        icon = QtWidgets.QMessageBox.Icon.Information
         if errors:
             message += '\n\n' + _tr('Problems:') + '\n' + '\n'.join(errors)
-            QtWidgets.QMessageBox.warning(self, _tr('QPackage'), message)
-        else:
-            QtWidgets.QMessageBox.information(self, _tr('QPackage'), message)
+            icon = QtWidgets.QMessageBox.Icon.Warning
+        box = QtWidgets.QMessageBox(icon, _tr('QPackage'), message,
+                                    QtWidgets.QMessageBox.StandardButton.Ok, self)
+        open_button = box.addButton(
+            _tr('Open folder'), QtWidgets.QMessageBox.ButtonRole.ActionRole)
+        box.exec()
+        if box.clickedButton() is open_button:
+            QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(folder))

@@ -26,23 +26,23 @@ The ZIP must contain a single `QPackage` folder at its root.
 
 1. Open the project you want to package.
 2. Click the **QPackage** icon (or *Plugins > QPackage*).
-3. Click **Load layers of the current project**. Vector and raster layers are checked by default; uncheck the ones you do not want.
-4. Choose the **destination folder**.
+3. Click **Load layers of the current project**. The table shows each layer's type, number of features and status. Valid vector and raster layers are checked by default; use **Select all** / **Select none** or the check boxes. Invalid or unsupported layers are shown greyed out with their status and cannot be selected.
+4. Choose the **destination folder** (type it, browse, or drag a folder onto the field). The last folder used is remembered.
 5. Enter the **project name** (the default is the name of the open project).
 6. Optional: choose a **CRS** from the list. Vector layers are reprojected on export. With *- Select CRS -*, each layer keeps its own CRS.
 7. Choose the **vector format** (Shapefile or GeoPackage) and the **project format** (`.qgz` or `.qgs`).
 8. Click **Copy the layers**. The export runs in the background: the progress bar advances, the window no longer freezes, and **Cancel export** stops it.
 
-The destination folder then contains the new project and its data. Paths in the new project are stored relative to the project file (QGIS default), so the whole folder can be moved.
+At the end, **Open folder** in the result message opens the destination folder. It contains the new project and its data. Paths in the new project are stored relative to the project file (QGIS default), so the whole folder can be moved.
 
 ## Behaviour and limits
 
-- **Shapefile**: one `.shp` per layer, named after the layer. Shapefile format limitations apply (for example field names are limited to 10 characters).
-- **GeoPackage**: one `<project name>.gpkg` containing one table per layer.
+- **Shapefile**: one `.shp` per layer, named after the layer. Shapefile format limitations apply (for example field names are limited to 10 characters). Up to 4 layers are written in parallel.
+- **GeoPackage**: one `<project name>.gpkg` containing one table per layer. All layers go into the same file, so they are written one after the other.
 - **File names**: characters not allowed in file names are replaced by `_`. Two layers with the same name get a numeric suffix.
-- **Rasters**: local files are copied together with their usual side files (`.tfw`, `.wld`, `.aux.xml`, `.ovr`, `.msk`, `.prj`, `.qml`). Rasters that are not local files (WMS, XYZ…) are left unchanged in the new project and reported in the final message.
-- **Temporary layers** (scratch/memory layers) are not stored in the project file and are reported as not exported.
-- **Unsupported layers**: layers that are neither vector nor raster are reported and left unchanged.
+- **Rasters**: local files are copied together with their usual side files (`.tfw`, `.wld`, `.aux.xml`, `.ovr`, `.msk`, `.prj`, `.qml`). A file already present in the destination with the same size and modification time is not copied again. Rasters that are not local files (WMS, XYZ…) are left unchanged in the new project and reported in the final message.
+- **Temporary layers** (scratch/memory layers) are exported like other vector layers. A layer that cannot be found in the project snapshot is reported in the final message.
+- **Unsupported layers**: layers that are neither vector nor raster (mesh, point cloud…) cannot be selected and are left unchanged in the new project.
 - The project is read from a temporary snapshot of the open project, so unsaved changes are taken into account, and the open project keeps its file name and layers.
 - Cancelling stops the export; files already written stay in the destination folder and no project file is written.
 - Errors are listed in the final message and logged in the *QPackage* tab of the QGIS message log.

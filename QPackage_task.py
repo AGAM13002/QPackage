@@ -21,11 +21,13 @@
 """
 import os
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 
 from qgis.PyQt import QtCore
 from qgis.core import QgsFeedback, QgsTask, QgsVectorFileWriter
 
 RASTER_SIDECARS = ('.tfw', '.wld', '.aux.xml', '.ovr', '.msk', '.prj', '.qml')
+MAX_WORKERS = 4
 
 
 def _tr(text):
@@ -41,17 +43,31 @@ def writer_enum(name):
     return getattr(QgsVectorFileWriter, name)
 
 
+def _copy_if_changed(source, target):
+    """Copy a file unless an identical one (size and modification time) is
+    already there."""
+    if os.path.isfile(target):
+        s, t = os.stat(source), os.stat(target)
+        if s.st_size == t.st_size and int(s.st_mtime) == int(t.st_mtime):
+            return
+    shutil.copy2(source, target)
+
+
 class ExportTask(QgsTask):
     """Export vector layers and copy rasters without blocking the interface.
 
-    Only plain data and *cloned* layers are used in the worker thread. The
+    Only plain data and *cloned* layers are used in the worker threads. The
     project itself is rewritten afterwards, in the main thread, by the
     callback given to the constructor.
 
+    Shapefiles are independent files and are written in parallel (up to
+    ``MAX_WORKERS`` at a time). A GeoPackage is a single file, so its layers
+    are written one after the other.
+
     ``jobs`` is a list of dicts: ``id``, ``label``, ``base`` (file name
     without extension), ``kind`` ('vector' or 'raster'), ``layer`` (cloned
-    vector layer) or ``source`` (raster path), ``ct`` (coordinate transform
-    or None).
+    vector layer) or ``source`` and ``provider`` (raster), ``ct``
+    (coordinate transform or None).
     """
 
     def __init__(self, description, jobs, folder, fmt, gpkg_path,
@@ -69,49 +85,62 @@ class ExportTask(QgsTask):
         self.results = {}      # job id -> (new_source, new_provider, error)
         self.cancelled = False
         self.context = None    # free slot for the caller
-        self._feedback = QgsFeedback()
+        self._feedbacks = {}   # job id -> QgsFeedback
+        self._progress = {job['id']: 0.0 for job in jobs}
 
     def cancel(self):
-        self._feedback.cancel()
+        for feedback in list(self._feedbacks.values()):
+            feedback.cancel()
         super().cancel()
 
-    # -- worker thread -------------------------------------------------
+    # -- worker threads ------------------------------------------------
+    def _report(self, job_id, value):
+        self._progress[job_id] = value
+        self.setProgress(sum(self._progress.values()) / max(len(self._progress), 1))
+
+    def _process(self, job, first_in_gpkg=False):
+        if self.isCanceled():
+            return None
+        try:
+            if job['kind'] == 'vector':
+                result = self._export_vector(job, first_in_gpkg)
+            else:
+                result = self._copy_raster(job)
+        except Exception as exc:  # keep going with the other layers
+            result = (None, None, str(exc))
+        if self.isCanceled():
+            return None
+        self.results[job['id']] = result
+        self._report(job['id'], 100.0)
+        return result
+
     def run(self):
-        total = len(self.jobs)
-        first_in_gpkg = True
-        for index, job in enumerate(self.jobs):
-            if self.isCanceled():
-                self.cancelled = True
-                return False
-            try:
-                if job['kind'] == 'vector':
-                    result = self._export_vector(job, index, total, first_in_gpkg)
-                    if result[2] is None:
-                        first_in_gpkg = False
-                else:
-                    result = self._copy_raster(job)
-            except Exception as exc:  # keep going with the other layers
-                result = (None, None, str(exc))
-            if self.isCanceled():
-                self.cancelled = True
-                return False
-            self.results[job['id']] = result
-            self.setProgress(100.0 * (index + 1) / total)
+        if self.fmt == 'shp' and len(self.jobs) > 1:
+            workers = min(MAX_WORKERS, os.cpu_count() or 2, len(self.jobs))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                list(pool.map(self._process, self.jobs))
+        else:
+            first_in_gpkg = True
+            for job in self.jobs:
+                result = self._process(job, first_in_gpkg)
+                if result is not None and job['kind'] == 'vector' and result[2] is None:
+                    first_in_gpkg = False
+        if self.isCanceled():
+            self.cancelled = True
+            return False
         return True
 
-    def _export_vector(self, job, index, total, first_in_gpkg):
+    def _export_vector(self, job, first_in_gpkg):
         options = QgsVectorFileWriter.SaveVectorOptions()
         options.fileEncoding = 'UTF-8'
         if job['ct'] is not None:
             options.ct = job['ct']
 
-        # one feedback per layer, so progress callbacks do not accumulate
         feedback = QgsFeedback()
-        self._feedback = feedback
+        self._feedbacks[job['id']] = feedback
         options.feedback = feedback
         feedback.progressChanged.connect(
-            lambda value, i=index: self.setProgress(
-                100.0 * (i + value / 100.0) / total))
+            lambda value, job_id=job['id']: self._report(job_id, value))
 
         if self.fmt == 'gpkg':
             options.driverName = 'GPKG'
@@ -139,14 +168,16 @@ class ExportTask(QgsTask):
             return None, None, _tr('not a local file, left unchanged')
         stem, ext = os.path.splitext(os.path.basename(source))
         target = os.path.join(self.folder, job['base'] + ext)
-        shutil.copy2(source, target)
+        _copy_if_changed(source, target)
         src_dir = os.path.dirname(source)
         for side in RASTER_SIDECARS:
-            for prefix in (stem, stem + ext):
+            # "name.tfw" and "name.tif.aux.xml" style side files
+            for prefix, new_prefix in ((stem, job['base']),
+                                       (stem + ext, job['base'] + ext)):
                 side_src = os.path.join(src_dir, prefix + side)
                 if os.path.isfile(side_src):
-                    shutil.copy2(side_src, os.path.join(
-                        self.folder, job['base'] + (ext if prefix != stem else '') + side))
+                    _copy_if_changed(
+                        side_src, os.path.join(self.folder, new_prefix + side))
         return target, job['provider'], None
 
     # -- main thread ---------------------------------------------------
