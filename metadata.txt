@@ -1,0 +1,27 @@
+[general]
+name=QPackage
+qgisMinimumVersion=3.22
+qgisMaximumVersion=4.99
+description=QPackage saves a QGIS project (.qgz/.qgs) and its data (Shapefile or GeoPackage) to a new folder.
+version=2.0
+author=CREASIG
+email=juliensanjose@hotmail.fr
+
+about=QPackage copies a QGIS project and the layers it contains into a new directory. Vector layers are exported to ESRI Shapefile or to a single GeoPackage, optionally reprojected to a new CRS; file-based rasters are copied. The project is saved as .qgz (default) or .qgs with relative paths, and the open project is left untouched.
+
+changelog=2.0
+    - Support for .qgz projects (and .qgs)
+    - Export to GeoPackage (single .gpkg) in addition to Shapefile
+    - The open project is no longer modified; the copy is rewritten through the QGIS API instead of editing XML
+    - Compatible with recent QGIS 3.x and QGIS 4 (Qt6)
+    - Fix layer table model, empty-selection and raster copy errors
+
+tags=package,export,project,geopackage,shapefile,qgz
+homepage=https://creasig.fr
+tracker=https://plugins.qgis.org/plugins/QPackage
+category=Plugins
+repository=https://plugins.qgis.org/plugins/QPackage
+icon=icon.png
+license=GPL-2.0-or-later
+experimental=False
+deprecated=False

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="fr_FR">
+<context>
+    <name>QPackage</name>
+    <message>
+        <source>QPackage</source>
+        <translation>QPackage</translation>
+    </message>
+    <message>
+        <source>ESRI Shapefile (.shp)</source>
+        <translation>ESRI Shapefile (.shp)</translation>
+    </message>
+    <message>
+        <source>GeoPackage (.gpkg)</source>
+        <translation>GeoPackage (.gpkg)</translation>
+    </message>
+    <message>
+        <source>QGIS project (.qgz)</source>
+        <translation>Projet QGIS (.qgz)</translation>
+    </message>
+    <message>
+        <source>QGIS project, text (.qgs)</source>
+        <translation>Projet QGIS, texte (.qgs)</translation>
+    </message>
+    <message>
+        <source>Vector format:</source>
+        <translation>Format vectoriel :</translation>
+    </message>
+    <message>
+        <source>Project format:</source>
+        <translation>Format du projet :</translation>
+    </message>
+    <message>
+        <source>Select destination directory</source>
+        <translation>Sélectionner le répertoire de destination</translation>
+    </message>
+    <message>
+        <source>- Select CRS -</source>
+        <translation>- Sélectionner le SCR -</translation>
+    </message>
+    <message>
+        <source>You must choose the destination directory</source>
+        <translation>Vous devez sélectionner un répertoire de destination</translation>
+    </message>
+    <message>
+        <source>No layer selected</source>
+        <translation>Aucune couche sélectionnée</translation>
+    </message>
+    <message>
+        <source>Unable to read the current project</source>
+        <translation>Impossible de lire le projet courant</translation>
+    </message>
+    <message>
+        <source>layer not stored in the project (temporary layer?)</source>
+        <translation>couche non enregistrée dans le projet (couche temporaire ?)</translation>
+    </message>
+    <message>
+        <source>not a local file, left unchanged</source>
+        <translation>fichier non local, laissé inchangé</translation>
+    </message>
+    <message>
+        <source>unsupported layer type</source>
+        <translation>type de couche non pris en charge</translation>
+    </message>
+    <message>
+        <source>Unable to write the project:</source>
+        <translation>Impossible d'écrire le projet :</translation>
+    </message>
+    <message>
+        <source>Project and data saved in:</source>
+        <translation>Projet et données enregistrés dans :</translation>
+    </message>
+    <message>
+        <source>Problems:</source>
+        <translation>Problèmes :</translation>
+    </message>
+</context>
+<context>
+    <name>ModeleListeCouches</name>
+    <message>
+        <source>Layer name</source>
+        <translation>Nom de la couche</translation>
+    </message>
+</context>
+<context>
+    <name>QPackageDialogBase</name>
+    <message>
+        <source>QPackage</source>
+        <translation>QPackage</translation>
+    </message>
+    <message>
+        <source>Load layers of the current project</source>
+        <translation>Charger les couches du projet courant</translation>
+    </message>
+    <message>
+        <source>Destination folder</source>
+        <translation>Répertoire de destination</translation>
+    </message>
+    <message>
+        <source>Project name : </source>
+        <translation>Nom du projet : </translation>
+    </message>
+    <message>
+        <source>Choose the CRS : </source>
+        <translation>Choisir le SCR : </translation>
+    </message>
+    <message>
+        <source>Copy the layers</source>
+        <translation>Copier les couches</translation>
+    </message>
+</context>
+</TS>
