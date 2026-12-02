@@ -1,5 +1,0 @@
-<RCC>
-    <qresource prefix="/plugins/QPackage" >
-        <file>icon.png</file>
-    </qresource>
-</RCC>

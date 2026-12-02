@@ -3,13 +3,12 @@
 /***************************************************************************
  QPackage
                                  A QGIS plugin
- Port of builder to python3
+ Save a QGIS project and its data (Shapefile or GeoPackage) in a new folder
                              -------------------
         begin                : 2017-10-04
         copyright            : (C) 2017 by CREASIG
                                (C) 2026 by AGAM
         email                : info@agam.org
-        git sha              : $Format:%H$
  ***************************************************************************/
 
 /***************************************************************************
@@ -20,17 +19,16 @@
  *   (at your option) any later version.                                   *
  *                                                                         *
  ***************************************************************************/
- This script initializes the plugin, making it known to QGIS.
+
+This script initializes the plugin, making it known to QGIS.
 """
 
 
-# noinspection PyPep8Naming
-def classFactory(iface):  # pylint: disable=invalid-name
-    """Load QPackage class from file QPackage.
+def classFactory(iface):
+    """Load the QPackage class from the QPackage module.
 
     :param iface: A QGIS interface instance.
     :type iface: QgsInterface
     """
-    #
     from .QPackage import QPackage
     return QPackage(iface)
