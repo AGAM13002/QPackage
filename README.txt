@@ -29,5 +29,5 @@ What's Next:
 For more information, see the PyQGIS Developer Cookbook at:
 http://www.qgis.org/pyqgis-cookbook/index.html
 
-(C) 2011-2014 GeoApt LLC - geoapt.com
+(C) 2026 AGAM - www.agam.org
 Git revision : $Format:%H$
