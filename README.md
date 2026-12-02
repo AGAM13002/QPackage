@@ -30,7 +30,7 @@ The ZIP must contain a single `QPackage` folder at its root.
 4. Choose the **destination folder** (type it, browse, or drag a folder onto the field). The last folder used is remembered.
 5. Enter the **project name** (the default is the name of the open project).
 6. Optional: choose a **CRS** from the list. Vector layers are reprojected on export. With *- Select CRS -*, each layer keeps its own CRS.
-7. Choose the **vector format** (Shapefile or GeoPackage) and the **project format** (`.qgz` or `.qgs`).
+7. Choose the **vector format** (Shapefile or GeoPackage) and the **project format** (`.qgz` or `.qgs`). With GeoPackage, choose whether **all layers go in one GeoPackage** or **each layer in its own GeoPackage file**.
 8. Click **Copy the layers**. A progress bar shows the export; the window stays responsive and **Cancel export** stops it.
 
 At the end, **Open folder** in the result message opens the destination folder. It contains the new project and its data. Paths in the new project are stored relative to the project file (QGIS default), so the whole folder can be moved.
@@ -38,7 +38,8 @@ At the end, **Open folder** in the result message opens the destination folder. 
 ## Behaviour and limits
 
 - **Shapefile**: one `.shp` per layer, named after the layer. Shapefile format limitations apply (for example field names are limited to 10 characters).
-- **GeoPackage**: one `<project name>.gpkg` containing one table per layer.
+- **GeoPackage, all layers in one file**: one `<project name>.gpkg` containing one table per layer.
+- **GeoPackage, one file per layer**: one `<layer name>.gpkg` per layer, each with one table named after the layer.
 - **Order**: layers are exported one after the other, in the main QGIS thread (QGIS layers are not thread safe). QGIS itself cannot be used while the QPackage window is open.
 - **File names**: characters not allowed in file names are replaced by `_`. Two layers with the same name get a numeric suffix.
 - **Rasters**: local files are copied together with their usual side files (`.tfw`, `.wld`, `.aux.xml`, `.ovr`, `.msk`, `.prj`, `.qml`). A file already present in the destination with the same size and modification time is not copied again. Rasters that are not local files (WMS, XYZ…) are left unchanged in the new project and reported in the final message.

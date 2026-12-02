@@ -76,6 +76,18 @@
         <translation>Problèmes :</translation>
     </message>
     <message>
+        <source>GeoPackage:</source>
+        <translation>GeoPackage :</translation>
+    </message>
+    <message>
+        <source>All layers in one GeoPackage</source>
+        <translation>Toutes les couches dans un seul GeoPackage</translation>
+    </message>
+    <message>
+        <source>One GeoPackage per layer</source>
+        <translation>Un GeoPackage par couche</translation>
+    </message>
+    <message>
         <source>Select all</source>
         <translation>Tout cocher</translation>
     </message>

@@ -58,11 +58,13 @@ class Exporter:
     """
 
     def __init__(self, jobs, folder, fmt, gpkg_path, transform_context,
-                 progress=None):
+                 progress=None, gpkg_mode='single'):
         self.jobs = jobs
         self.folder = folder
         self.fmt = fmt
         self.gpkg_path = gpkg_path
+        # 'single': all layers in gpkg_path; 'separate': one .gpkg per layer
+        self.gpkg_mode = gpkg_mode
         self.transform_context = transform_context
         self.progress = progress
         self.results = {}      # job id -> (new_source, new_provider, error)
@@ -115,10 +117,14 @@ class Exporter:
         if self.fmt == 'gpkg':
             options.driverName = 'GPKG'
             options.layerName = job['base']
+            if self.gpkg_mode == 'separate':
+                target = os.path.join(self.folder, job['base'] + '.gpkg')
+                new_file = True
+            else:
+                target = self.gpkg_path
+                new_file = first_in_gpkg
             options.actionOnExistingFile = writer_enum(
-                'CreateOrOverwriteFile' if first_in_gpkg
-                else 'CreateOrOverwriteLayer')
-            target = self.gpkg_path
+                'CreateOrOverwriteFile' if new_file else 'CreateOrOverwriteLayer')
         else:
             options.driverName = 'ESRI Shapefile'
             target = os.path.join(self.folder, job['base'] + '.shp')
@@ -134,7 +140,7 @@ class Exporter:
             return None, None, result[1]
 
         if self.fmt == 'gpkg':
-            return '{}|layername={}'.format(self.gpkg_path, job['base']), 'ogr', None
+            return '{}|layername={}'.format(target, job['base']), 'ogr', None
         return target, 'ogr', None
 
     def _copy_file(self, source, target, index):

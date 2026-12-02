@@ -167,14 +167,27 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
         self._format_projet.addItem(_tr('QGIS project (.qgz)'), 'qgz')
         self._format_projet.addItem(_tr('QGIS project, text (.qgs)'), 'qgs')
 
+        # GeoPackage only: one file for all layers, or one file per layer
+        self._mode_gpkg = QtWidgets.QComboBox()
+        self._mode_gpkg.addItem(_tr('All layers in one GeoPackage'), 'single')
+        self._mode_gpkg.addItem(_tr('One GeoPackage per layer'), 'separate')
+        self._label_mode_gpkg = QtWidgets.QLabel(_tr('GeoPackage:'))
+        self._format_donnees.currentIndexChanged.connect(self._update_gpkg_mode)
+
         row = QtWidgets.QHBoxLayout()
         row.addWidget(QtWidgets.QLabel(_tr('Vector format:')))
         row.addWidget(self._format_donnees)
         row.addWidget(QtWidgets.QLabel(_tr('Project format:')))
         row.addWidget(self._format_projet)
         row.addStretch(1)
+        row2 = QtWidgets.QHBoxLayout()
+        row2.addWidget(self._label_mode_gpkg)
+        row2.addWidget(self._mode_gpkg)
+        row2.addStretch(1)
         index = self.verticalLayout.indexOf(self.horizontalLayout_2) + 1
         self.verticalLayout.insertLayout(index, row)
+        self.verticalLayout.insertLayout(index + 1, row2)
+        self._update_gpkg_mode()
 
         # Cancel button, enabled while an export is running
         self._annuler = QtWidgets.QPushButton(_tr('Cancel export'))
@@ -183,6 +196,11 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
         self.verticalLayout.addWidget(self._annuler)
 
         self.resize(max(self.width(), 640), max(self.height(), 560))
+
+    def _update_gpkg_mode(self):
+        is_gpkg = self._format_donnees.currentData() == 'gpkg'
+        self._label_mode_gpkg.setEnabled(is_gpkg)
+        self._mode_gpkg.setEnabled(is_gpkg)
 
     def chercherRepertoire(self):
         """Kept because the .ui file connects the (hidden) legacy browse
@@ -264,6 +282,11 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
                        self._format_donnees, self._format_projet,
                        self._tout, self._rien):
             widget.setEnabled(not running)
+        if running:
+            self._label_mode_gpkg.setEnabled(False)
+            self._mode_gpkg.setEnabled(False)
+        else:
+            self._update_gpkg_mode()
         self._annuler.setEnabled(running)
 
     def _on_progress(self, value):
@@ -366,7 +389,8 @@ class QPackageDialog(QtWidgets.QDialog, FORM_CLASS):
 
         exporter = Exporter(
             jobs, folder, fmt, gpkg_path,
-            QgsProject.instance().transformContext(), self._on_progress)
+            QgsProject.instance().transformContext(), self._on_progress,
+            self._mode_gpkg.currentData())
         exporter.context = {
             'new_project': new_project, 'project_path': project_path,
             'folder': folder, 'dst_crs': dst_crs, 'errors': errors}
